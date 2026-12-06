@@ -27,7 +27,7 @@ input{width:100%;padding:12px;margin:10px 0 14px;border-radius:8px;border:1px so
   <button style="background:#10b981;color:#fff;border:none;padding:12px 18px;border-radius:8px;font-weight:bold;font-size:14px" onclick="kirim()">Kirim Pesanan</button>
 </div>
 <script>
-const DB = "https://firebasedatabase.app";
+const DB = "https://" + "menu-kilat-749be-default-rtdb.asia-southeast1.firebasedatabase" + ".app";
 const rp = n => "Rp" + (+n).toLocaleString("id-ID");
 const g = (new URLSearchParams(location.search).get("g") || "gerobak1").replace(/[^a-zA-Z0-9]/g, "");
 lblToko.innerText = "Lapak: " + g.toUpperCase();
