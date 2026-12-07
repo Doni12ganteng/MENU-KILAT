@@ -15,11 +15,14 @@ input{width:100%;padding:12px;margin:10px 0 14px;border-radius:8px;border:1px so
 .qty button{width:32px;height:32px;border-radius:6px;border:none;background:#334155;color:#fff;font-weight:bold;font-size:16px}
 .qty button.plus{background:#0284c7}
 .foot{position:fixed;bottom:0;left:0;right:0;background:#1e293b;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;border-top:1px solid #334155}
+.st-wait{background:#422006;border:2px solid #f59e0b;color:#fef3c7;padding:14px;border-radius:10px;margin-bottom:14px;text-align:center}
+.st-done{background:#064e3b;border:2px solid #10b981;color:#d1fae5;padding:16px;border-radius:10px;margin-bottom:14px;text-align:center}
 </style>
 </head>
 <body>
 <h2>MenuKilat</h2>
 <small id="lblToko">Memuat daftar menu...</small>
+<div id="statusBox" style="margin-top:10px"></div>
 <input id="cust" placeholder="Nama Kamu / No. Meja">
 <div id="ls"></div>
 <div class="foot">
@@ -31,7 +34,38 @@ const DB = "https://" + "menu-kilat-749be-default-rtdb.asia-southeast1.firebased
 const rp = n => "Rp" + (+n).toLocaleString("id-ID");
 const g = (new URLSearchParams(location.search).get("g") || "gerobak1").replace(/[^a-zA-Z0-9]/g, "");
 lblToko.innerText = "Lapak: " + g.toUpperCase();
-let menu = {}, cart = {};
+let menu = {}, cart = {}, activeId = localStorage.getItem("mk_my_ord_" + g) || "", lastDetail = localStorage.getItem("mk_my_det_" + g) || "", alerted = false;
+
+function bunyiJadi() {
+  try {
+    if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+    let c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator();
+    o.type = "triangle"; o.frequency.value = 980; o.connect(c.destination);
+    o.start(); setTimeout(() => o.stop(), 500);
+  } catch (e) {}
+}
+
+async function cekStatus() {
+  if (!activeId) { statusBox.innerHTML = ""; return; }
+  try {
+    let r = await fetch(DB + "/toko/" + g + "/order/" + activeId + ".json");
+    let data = await r.json();
+    if (data) {
+      statusBox.innerHTML = `<div class="st-wait"><b style="font-size:15px;color:#fbbf24">⏳ PESANAN SEDANG DISIAPKAN</b><br><small style="color:#fde68a">${data.item} (${rp(data.tot)})</small><br><small style="color:#cbd5e1">Jangan tutup halaman ini, layar akan otomatis berubah saat sudah jadi.</small></div>`;
+    } else {
+      statusBox.innerHTML = `<div class="st-done"><b style="font-size:17px;color:#34d399">✅ PESANAN SUDAH JADI!</b><br><small style="color:#a7f3d0">${lastDetail}</small><br><b style="display:block;margin-top:6px;color:#fff">Silakan ambil pesanan Anda di lapak!</b><button onclick="tutupNotif()" style="margin-top:10px;padding:7px 14px;border:none;border-radius:6px;background:#10b981;color:#fff;font-weight:bold">Oke, Sudah Diambil</button></div>`;
+      if (!alerted) { alerted = true; bunyiJadi(); }
+    }
+  } catch (e) {}
+}
+
+function tutupNotif() {
+  activeId = ""; lastDetail = ""; alerted = false;
+  localStorage.removeItem("mk_my_ord_" + g);
+  localStorage.removeItem("mk_my_det_" + g);
+  statusBox.innerHTML = "";
+}
+
 async function load() {
   try {
     let r = await fetch(DB + "/toko/" + g + "/menu.json");
@@ -45,6 +79,7 @@ async function load() {
     ls.innerHTML = "<small>Gagal memuat menu.</small>";
   }
 }
+
 function ub(k, d) {
   cart[k] = Math.max(0, (cart[k] || 0) + d);
   let t = 0;
@@ -52,6 +87,7 @@ function ub(k, d) {
   tot.innerText = rp(t);
   load();
 }
+
 async function kirim() {
   let nama = cust.value.trim() || "Pembeli", items = [], t = 0;
   Object.keys(menu).forEach(k => {
@@ -61,16 +97,22 @@ async function kirim() {
     }
   });
   if (!items.length) return alert("Pilih minimal 1 menu!");
-  await fetch(DB + "/toko/" + g + "/order/" + Date.now() + ".json", {
+  let oid = String(Date.now());
+  let det = items.join(", ");
+  await fetch(DB + "/toko/" + g + "/order/" + oid + ".json", {
     method: "PUT",
-    body: JSON.stringify({ nama, item: items.join(", "), tot: t })
+    body: JSON.stringify({ nama, item: det, tot: t })
   });
-  cart = {};
-  tot.innerText = "Rp0";
-  load();
-  alert("Pesanan terkirim ke pedagang! Silakan tunggu antrean Anda.");
+  activeId = oid; lastDetail = det; alerted = false;
+  localStorage.setItem("mk_my_ord_" + g, oid);
+  localStorage.setItem("mk_my_det_" + g, det);
+  cart = {}; tot.innerText = "Rp0";
+  load(); cekStatus();
 }
+
 load();
+cekStatus();
+setInterval(cekStatus, 3000);
 </script>
 </body>
 </html>
